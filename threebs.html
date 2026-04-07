@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Live Transcription + Q&A Review</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background:#f0f2f5; display:flex; justify-content:center; padding:40px 16px; }
+    .card { background:white; border-radius:16px; box-shadow:0 4px 24px rgba(0,0,0,0.10); padding:36px 32px; width:100%; max-width:780px; }
+    h1 { font-size:1.5em; color:#1a237e; margin-bottom:6px; }
+    .subtitle { color:#888; font-size:0.92em; margin-bottom:28px; }
+    .controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:20px; }
+    button { padding:11px 28px; font-size:1em; font-weight:600; border:none; border-radius:8px; cursor:pointer; }
+    #startBtn { background:#43a047; color:white; }
+    #stopBtn  { background:#e53935; color:white; }
+    #statusBadge { font-size:0.88em; padding:5px 12px; border-radius:20px; background:#e8eaf6; color:#3949ab; font-weight:600; }
+    .section { margin-top:24px; }
+    .section-label { font-size:0.82em; font-weight:700; color:#90a4ae; margin-bottom:8px; }
+    .text-box { background:#f8f9fa; border:1px solid #e0e0e0; border-radius:10px; padding:14px 16px; min-height:60px; line-height:1.75; color:#212121; white-space:pre-wrap; font-size:0.97em; }
+    .qa-list { display:flex; flex-direction:column; gap:14px; margin-top:10px; }
+    .qa-card { border-left:4px solid #1976d2; border-radius:10px; padding:14px 18px; background:#f5f8ff; display:flex; flex-direction:column; gap:6px; }
+    .qa-q { font-weight:700; color:#1565c0; }
+    .qa-q::before { content:"Q: "; }
+    .qa-a { color:#333; line-height:1.65; }
+    .qa-a.empty::before { content:""; color:#bdbdbd; font-style:italic; }
+    .qa-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
+    .spinner { display:inline-block; width:13px; height:13px; border:2px solid #c5cae9; border-top-color:#3949ab; border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-left:6px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>Live Transcription + Q&A</h1>
+  <p class="subtitle">Speak any language — get English transcript + Q&A</p>
+
+  <div class="controls">
+    <button id="startBtn" onclick="startRecording()">▶ Start Recording</button>
+    <button id="stopBtn"  onclick="stopRecording()" disabled>⏹ Stop Recording</button>
+    <button id="reviewBtn" onclick="reviewQa()">📝 Review Q&A</button>
+    <button id="saveBtn"   onclick="saveQa()">💾 Save Q&A</button>
+    <button id="downloadBtn" onclick="downloadTranscript()">⬇ Download JSON</button>
+    <span id="statusBadge">Idle</span>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Transcript (English)</div>
+    <div class="text-box translated" id="translatedBox">—</div>
+  </div>
+
+  <div class="section" id="qaSection">
+    <div class="section-label">Detected Questions & Answers</div>
+    <div class="qa-list" id="qaList">
+      <span class="empty-note">No questions detected yet.</span>
+    </div>
+  </div>
+</div>
+
+<script>
+let recognition;
+let allFinalText = "";
+let isSending = false;
+let qaData = []; // store editable questions
+
+function startRecording() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { alert("Please use Google Chrome for speech recognition."); return; }
+
+    allFinalText = "";
+    document.getElementById("translatedBox").innerText = "—";
+    document.getElementById("qaList").innerHTML = '<span class="empty-note">No questions detected yet.</span>';
+
+    recognition = new SR();
+    recognition.lang = "en-IN";
+    recognition.continuous = true;
+    // ✅ Restart automatically if recognition stops
+    recognition.onend = () => {
+        // Only restart if user hasn't clicked Stop
+        if (!document.getElementById("startBtn").disabled) {
+            recognition.start();
+        }
+    };
+    recognition.interimResults = true;
+
+    recognition.onstart = () => {
+        setStatus(" Listening...", true);
+        document.getElementById("startBtn").disabled = true;
+        document.getElementById("stopBtn").disabled  = false;
+    };
+
+    recognition.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const t = event.results[i][0].transcript;
+            if (event.results[i].isFinal) allFinalText += t + " ";
+            else interim += t;
+        }
+        document.getElementById("translatedBox").innerText = allFinalText;
+    };
+
+    recognition.onerror = (e) => { if (e.error !== "no-speech") setStatus("⚠️ Error: " + e.error); };
+    recognition.onend = () => { if (!document.getElementById("startBtn").disabled) try { recognition.start(); } catch(e) {} };
+
+    recognition.start();
+}
+
+function stopRecording() {
+    if (recognition) {
+        recognition.onend = null;
+        recognition.stop();
+    }
+
+    document.getElementById("startBtn").disabled = false;
+    document.getElementById("stopBtn").disabled  = true;
+
+    if (allFinalText.trim().length > 0) {
+        // Directly show transcript (NO API call needed)
+        document.getElementById("translatedBox").innerText = allFinalText.trim();
+
+        setStatus(" Transcript ready");
+
+        //  OPTIONAL: call backend only for Q&A
+        // sendToBackend(allFinalText.trim());
+
+    } else {
+        setStatus("Nothing recorded.");
+    }
+}
+
+async function sendToBackend(text) {
+    if (isSending) return;
+    isSending = true;
+    setStatus("Processing...", true, true);
+
+    try {
+        const res = await fetch("http://localhost:80/api/live-transcripttt", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({ transcript:text })
+        });
+        if (!res.ok) throw new Error("Server error " + res.status);
+        const data = await res.json();
+
+        document.getElementById("translatedBox").innerText = data.transcript || "(no transcript)";
+        qaData = data.questions || [];
+        renderQa(qaData);
+
+        setStatus(" Done");
+    } catch(err) { setStatus(" " + err.message); }
+    finally { isSending = false; }
+}
+
+function renderQa(questions) {
+    const list = document.getElementById("qaList");
+    list.innerHTML = "";
+    if (!questions || questions.length===0) {
+        list.innerHTML = '<span class="empty-note">No questions detected in this transcript.</span>';
+        return;
+    }
+
+    questions.forEach((item, idx)=>{
+        const card = document.createElement("div"); card.className="qa-card";
+
+        const q = document.createElement("input"); q.className="qa-q"; q.value=item.question||""; q.style.width="100%";
+        q.oninput = e=>qaData[idx].question = e.target.value;
+
+        const a = document.createElement("input"); a.className="qa-a"; a.value=item.answer||""; a.style.width="100%";
+        a.oninput = e=>qaData[idx].answer = e.target.value;
+
+        card.appendChild(q);
+        card.appendChild(a);
+        list.appendChild(card);
+    });
+}
+
+// async function reviewQa() {
+//     if (!allFinalText) return setStatus("No transcript to review.");
+//     try {
+//         const res = await fetch("http://localhost:80/api/review-transcript", {
+//             method:"POST",
+//             headers:{"Content-Type":"application/json"},
+//             body:JSON.stringify({ transcript: allFinalText })
+//         });
+//         if (!res.ok) throw new Error("Server error " + res.status);
+//         qaData = await res.json();
+//         renderQa(qaData);
+//         setStatus("Q&A ready for review ");
+//     } catch(err) { setStatus(" " + err.message); }
+// }
+async function reviewQa() {
+    if (!allFinalText) return setStatus("No transcript to review.");
+    try {
+        const res = await fetch("http://localhost:80/api/review-transcript", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({ transcript: allFinalText })
+        });
+        if (!res.ok) throw new Error("Server error " + res.status);
+
+        const response = await res.json();     // response is the full object
+        qaData = response.questions || [];      // extract the array of questions
+        renderQa(qaData);                       // render correctly
+        setStatus("Q&A ready for review ");
+    } catch(err) { 
+        setStatus(" " + err.message); 
+    }
+}
+
+function loadDummyQa() {
+    qaData = [
+        { question: "What is your project?", answer: "Live transcription system." },
+        { question: "Which API are you using?", answer: "ElevenLabs API." }
+    ];
+
+    renderQa();
+    setStatus("Dummy Q&A loaded ");
+}
+
+async function saveQa() {
+    if (!qaData || qaData.length===0) return setStatus("Nothing to save.");
+    try {
+        const res = await fetch("http://localhost:80/api/save-qa", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify(qaData)
+        });
+        if (!res.ok) throw new Error("Server error " + res.status);
+        setStatus(" Saved successfully!");
+    } catch(err) { setStatus(" " + err.message); }
+}
+
+function downloadTranscript() {
+    if (!allFinalText || qaData.length === 0) {
+        setStatus("❌ No transcript/Q&A to download.");
+        return;
+    }
+
+    // Prepare the JSON object
+    const exportData = {
+        meetingInfo: {
+            language: "English",
+            code: "en",
+            autoDetect: true,
+            date: new Date().toISOString()
+        },
+        questions: qaData,          // your question & answer array
+        transcript: allFinalText,   // full transcript text
+        languages: [],
+        timestamp: new Date().toISOString(),
+        message: "Success"
+    };
+
+    // Convert to JSON string
+    const jsonStr = JSON.stringify(exportData, null, 2);
+
+    // Create a blob and download link
+    const blob = new Blob([jsonStr], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "transcript_output.json";  // filename
+    a.click();
+
+    URL.revokeObjectURL(url); // clean up
+
+    setStatus(" Transcript downloaded!");
+}
+
+function setStatus(msg, active=false, spinner=false) {
+    const el = document.getElementById("statusBadge");
+    el.style.background = active ? "#e8eaf6" : "#f1f8e9";
+    el.style.color       = active ? "#3949ab" : "#33691e";
+    el.innerHTML = msg + (spinner?"<span class='spinner'></span>":"");
+}
+</script>
+</body>
+</html>
