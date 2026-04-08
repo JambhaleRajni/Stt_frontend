@@ -9,22 +9,40 @@
     h1 { font-size:1.5em; color:#1a237e; margin-bottom:6px; }
     .subtitle { color:#888; font-size:0.92em; margin-bottom:28px; }
     .controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:20px; }
-    button { padding:11px 28px; font-size:1em; font-weight:600; border:none; border-radius:8px; cursor:pointer; }
-    #startBtn { background:#43a047; color:white; }
-    #stopBtn  { background:#e53935; color:white; }
+    button { padding:11px 28px; font-size:1em; font-weight:600; border:none; border-radius:8px; cursor:pointer; transition: opacity 0.2s; }
+    button:hover { opacity: 0.85; }
+    /* Light green for Start Recording */
+    #startBtn  { background:#a5d6a7; color:#1b5e20; border: 1.5px solid #81c784; }
+    /* Light red for Stop Recording */
+    #stopBtn   { background:#ef9a9a; color:#b71c1c; border: 1.5px solid #e57373; }
+    #startBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #stopBtn:disabled  { opacity: 0.5; cursor: not-allowed; }
     #statusBadge { font-size:0.88em; padding:5px 12px; border-radius:20px; background:#e8eaf6; color:#3949ab; font-weight:600; }
+    /* Row 1: recording buttons + status */
+    .controls-row1 { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    /* Row 2: Q&A action buttons on one line */
+    .controls-row2 { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:20px; }
+    .btn-review { background:#e3f2fd; color:#0d47a1; border:1.5px solid #90caf9; }
+    .btn-save   { background:#e8f5e9; color:#1b5e20; border:1.5px solid #a5d6a7; }
+    .btn-export { background:#ede7f6; color:#4527a0; border:1.5px solid #b39ddb; }
+    .format-select { padding:9px 12px; border-radius:8px; border:1.5px solid #b39ddb; font-size:0.97em; color:#4527a0; background:#ede7f6; cursor:pointer; font-weight:600; }
     .section { margin-top:24px; }
     .section-label { font-size:0.82em; font-weight:700; color:#90a4ae; margin-bottom:8px; }
     .text-box { background:#f8f9fa; border:1px solid #e0e0e0; border-radius:10px; padding:14px 16px; min-height:60px; line-height:1.75; color:#212121; white-space:pre-wrap; font-size:0.97em; }
     .qa-list { display:flex; flex-direction:column; gap:14px; margin-top:10px; }
-    .qa-card { border-left:4px solid #1976d2; border-radius:10px; padding:14px 18px; background:#f5f8ff; display:flex; flex-direction:column; gap:6px; }
-    .qa-q { font-weight:700; color:#1565c0; }
-    .qa-q::before { content:"Q: "; }
-    .qa-a { color:#333; line-height:1.65; }
-    .qa-a.empty::before { content:""; color:#bdbdbd; font-style:italic; }
-    .qa-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
+    .qa-card { border-left:4px solid #b0bec5; border-radius:10px; padding:14px 18px; background:#f5f8ff; display:flex; flex-direction:column; gap:6px; transition: border-color 0.3s, background 0.3s; }
+    .qa-card.answered { border-left-color:#43a047; background:#f1f8f1; }
+    .qa-q { font-weight:700; color:#1565c0; border:none; background:transparent; font-size:1em; outline:none; width:100%; }
+    .qa-a { color:#333; line-height:1.65; border:none; background:transparent; font-size:0.97em; outline:none; width:100%; }
+    .qa-a.pending { color:#bdbdbd; font-style:italic; }
     .spinner { display:inline-block; width:13px; height:13px; border:2px solid #c5cae9; border-top-color:#3949ab; border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-left:6px; }
     @keyframes spin { to { transform:rotate(360deg); } }
+    .json-response-box { display:none; margin-top:24px; }
+    .json-response-box .section-label { color:#2e7d32; }
+    .json-toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .json-copy-btn { padding:5px 14px; font-size:0.82em; font-weight:600; background:#e8f5e9; color:#2e7d32; border:1px solid #a5d6a7; border-radius:6px; cursor:pointer; }
+    .json-copy-btn:hover { background:#c8e6c9; }
+    pre#jsonPreview { background:#1e1e2e; color:#a6e3a1; border-radius:10px; padding:16px 18px; font-size:0.85em; line-height:1.7; overflow-x:auto; max-height:320px; overflow-y:auto; margin:0; white-space:pre-wrap; word-break:break-all; }
   </style>
 </head>
 <body>
@@ -32,245 +50,301 @@
   <h1>Live Transcription + Q&A</h1>
   <p class="subtitle">Speak any language — get English transcript + Q&A</p>
 
-  <div class="controls">
+  <!-- Row 1: Recording controls -->
+  <div class="controls-row1">
     <button id="startBtn" onclick="startRecording()">▶ Start Recording</button>
     <button id="stopBtn"  onclick="stopRecording()" disabled>⏹ Stop Recording</button>
-    <button id="reviewBtn" onclick="reviewQa()">📝 Review Q&A</button>
-    <button id="saveBtn"   onclick="saveQa()">💾 Save Q&A</button>
-    <button id="downloadBtn" onclick="downloadTranscript()">⬇ Download JSON</button>
     <span id="statusBadge">Idle</span>
   </div>
 
   <div class="section">
     <div class="section-label">Transcript (English)</div>
-    <div class="text-box translated" id="translatedBox">—</div>
+    <div class="text-box" id="translatedBox">—</div>
+  </div>
+
+  <!-- Row 2: Q&A buttons — on one line, below transcript -->
+  <div class="controls-row2" style="margin-top:16px;">
+    <button class="btn-review" onclick="reviewQa()">📝 Review Q&A</button>
+    <button class="btn-save"   onclick="saveQa()">💾 Save Q&A</button>
+    <select id="downloadFormat" class="format-select">
+      <option value="json">JSON</option>
+      <option value="pdf">PDF</option>
+    </select>
+    <button class="btn-export" onclick="exportFile()">⬇ Export</button>
+  </div>
+
+  <!-- ✅ NEW: JSON response preview shown after Save Q&A -->
+  <div class="json-response-box" id="jsonResponseBox">
+    <div class="json-toolbar">
+      <div class="section-label" style="margin-bottom:0;">✅ Save Response (JSON)</div>
+      <button class="json-copy-btn" onclick="copyJson()">📋 Copy JSON</button>
+    </div>
+    <pre id="jsonPreview"></pre>
   </div>
 
   <div class="section" id="qaSection">
-    <div class="section-label">Detected Questions & Answers</div>
-    <div class="qa-list" id="qaList">
-      <span class="empty-note">No questions detected yet.</span>
-    </div>
+    <div class="section-label">Questions & Answers</div>
+    <div class="qa-list" id="qaList"></div>
   </div>
 </div>
 
 <script>
 let recognition;
 let allFinalText = "";
-let isSending = false;
-let qaData = []; // store editable questions
+let isRecording = false;
+
+// ─── Predefined questions + keywords (must match QaAiService exactly) ───────
+const PREDEFINED = [
+  { question: "What is the claim number?",          keywords: ["claim number"] },
+  { question: "Date of incident?",                  keywords: ["date of incident"] },
+  { question: "Location of incident?",              keywords: ["location of incident"] },
+  { question: "Type of damage?",                    keywords: ["type of damage"] },
+  { question: "Estimated loss amount?",             keywords: ["estimated loss amount"] },
+  { question: "Police report filed?",               keywords: ["police report"] },
+  { question: "Witness information?",               keywords: ["witness information"] },
+  { question: "Photos or documentation available?", keywords: ["photos", "documentation available"] },
+  { question: "Previous claims history?",           keywords: ["previous claim"] },
+  { question: "Contact information verified?",      keywords: ["contact information"] },
+];
+
+// qaData holds: { question, answer, id, createdAt } — synced with PREDEFINED order
+let qaData = PREDEFINED.map(p => ({ question: p.question, answer: "", id: null, createdAt: null }));
+
+// ─── Render all questions on page load ───────────────────────────────────────
+function initQaCards() {
+  const list = document.getElementById("qaList");
+  list.innerHTML = "";
+  qaData.forEach((item, idx) => {
+    const card = document.createElement("div");
+    card.className = "qa-card";
+    card.id = `qa-card-${idx}`;
+
+    if (item.id) {
+      const badge = document.createElement("span");
+      badge.style.cssText = "font-size:0.72em;color:#90a4ae;font-weight:600;margin-bottom:2px;";
+      badge.textContent = `#${item.id}`;
+      card.appendChild(badge);
+    }
+
+    const q = document.createElement("input");
+    q.className = "qa-q"; q.value = item.question; q.readOnly = true;
+    q.style.width = "100%";
+
+    const a = document.createElement("input");
+    a.className = `qa-a ${item.answer ? "" : "pending"}`;
+    a.value = item.answer || "Waiting for answer...";
+    a.id = `qa-answer-${idx}`;
+    a.style.width = "100%";
+    a.oninput = e => { qaData[idx] = { ...qaData[idx], answer: e.target.value }; };
+
+    card.appendChild(q);
+    card.appendChild(a);
+    list.appendChild(card);
+  });
+}
+
+// ─── Live answer matching from transcript ─────────────────────────────────────
+function matchAnswersFromTranscript(transcript) {
+  const norm = transcript.toLowerCase().replace(/\s+/g, " ").trim();
+
+  // Find positions of each question's keyword in transcript
+  const positions = [];
+  PREDEFINED.forEach((p, idx) => {
+    for (const kw of p.keywords) {
+      const pos = norm.indexOf(kw.toLowerCase());
+      if (pos >= 0) {
+        positions.push({ idx, start: pos, end: pos + kw.length });
+        break;
+      }
+    }
+  });
+
+  // Sort by position in transcript
+  positions.sort((a, b) => a.start - b.start);
+
+  // Extract answer = text between end of this keyword and start of next keyword
+  positions.forEach((cur, i) => {
+    const answerEnd = (i + 1 < positions.length) ? positions[i + 1].start : norm.length;
+    let raw = norm.substring(cur.end, answerEnd).trim().replace(/^[^a-zA-Z0-9]+/, "");
+    const answer = raw ? (raw.charAt(0).toUpperCase() + raw.slice(1)) : "";
+
+    // Only update if answer changed
+    if (answer && qaData[cur.idx].answer !== answer) {
+      qaData[cur.idx].answer = answer;
+
+      // Update the answer input live
+      const answerInput = document.getElementById(`qa-answer-${cur.idx}`);
+      const card = document.getElementById(`qa-card-${cur.idx}`);
+      if (answerInput) {
+        answerInput.value = answer;
+        answerInput.classList.remove("pending");
+      }
+      if (card) card.classList.add("answered");
+    }
+  });
+}
+
+// ─── Recording ────────────────────────────────────────────────────────────────
+function exportFile() {
+  const format = document.getElementById('downloadFormat').value;
+  const url = `http://localhost:80/api/export/${format}`;
+  const a = document.createElement("a");
+  a.href = url; a.download = `questions.${format}`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  document.getElementById("jsonResponseBox").style.display = "none";
+  setStatus(`⬇ Exporting ${format.toUpperCase()}...`);
+}
 
 function startRecording() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { alert("Please use Google Chrome for speech recognition."); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert("Please use Google Chrome for speech recognition."); return; }
 
-    allFinalText = "";
-    document.getElementById("translatedBox").innerText = "—";
-    document.getElementById("qaList").innerHTML = '<span class="empty-note">No questions detected yet.</span>';
+  allFinalText = "";
+  isRecording = true;
+  document.getElementById("translatedBox").innerText = "—";
 
+  // Reset answers to pending state
+  qaData = PREDEFINED.map(p => ({ question: p.question, answer: "", id: null, createdAt: null }));
+  initQaCards();
+
+  function createAndStart() {
     recognition = new SR();
     recognition.lang = "en-IN";
     recognition.continuous = true;
-    // ✅ Restart automatically if recognition stops
-    recognition.onend = () => {
-        // Only restart if user hasn't clicked Stop
-        if (!document.getElementById("startBtn").disabled) {
-            recognition.start();
-        }
-    };
     recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
 
     recognition.onstart = () => {
-        setStatus(" Listening...", true);
-        document.getElementById("startBtn").disabled = true;
-        document.getElementById("stopBtn").disabled  = false;
+      setStatus("🎙 Listening...", true);
+      document.getElementById("startBtn").disabled = true;
+      document.getElementById("stopBtn").disabled = false;
     };
 
     recognition.onresult = (event) => {
-        let interim = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-            const t = event.results[i][0].transcript;
-            if (event.results[i].isFinal) allFinalText += t + " ";
-            else interim += t;
-        }
-        document.getElementById("translatedBox").innerText = allFinalText;
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const t = event.results[i][0].transcript;
+        if (event.results[i].isFinal) allFinalText += t + " ";
+        else interim += t;
+      }
+      const full = allFinalText + interim;
+      document.getElementById("translatedBox").innerText = full;
+      // ✅ Match answers live as transcript grows
+      matchAnswersFromTranscript(full);
     };
 
-    recognition.onerror = (e) => { if (e.error !== "no-speech") setStatus("⚠️ Error: " + e.error); };
-    recognition.onend = () => { if (!document.getElementById("startBtn").disabled) try { recognition.start(); } catch(e) {} };
+    recognition.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "audio-capture") return;
+      setStatus("⚠️ Error: " + e.error);
+    };
+
+    recognition.onend = () => {
+      if (isRecording) setTimeout(() => { try { createAndStart(); } catch(e) {} }, 200);
+    };
 
     recognition.start();
+  }
+
+  createAndStart();
 }
 
 function stopRecording() {
-    if (recognition) {
-        recognition.onend = null;
-        recognition.stop();
-    }
+  isRecording = false;
+  if (recognition) { recognition.onend = null; recognition.stop(); }
+  document.getElementById("startBtn").disabled = false;
+  document.getElementById("stopBtn").disabled = true;
 
-    document.getElementById("startBtn").disabled = false;
-    document.getElementById("stopBtn").disabled  = true;
-
-    if (allFinalText.trim().length > 0) {
-        // Directly show transcript (NO API call needed)
-        document.getElementById("translatedBox").innerText = allFinalText.trim();
-
-        setStatus(" Transcript ready");
-
-        //  OPTIONAL: call backend only for Q&A
-        // sendToBackend(allFinalText.trim());
-
-    } else {
-        setStatus("Nothing recorded.");
-    }
+  if (allFinalText.trim().length > 0) {
+    document.getElementById("translatedBox").innerText = allFinalText.trim();
+    setStatus("✅ Transcript ready");
+  } else {
+    setStatus("Nothing recorded.");
+  }
 }
 
-async function sendToBackend(text) {
-    if (isSending) return;
-    isSending = true;
-    setStatus("Processing...", true, true);
-
-    try {
-        const res = await fetch("http://localhost:80/api/live-transcripttt", {
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({ transcript:text })
-        });
-        if (!res.ok) throw new Error("Server error " + res.status);
-        const data = await res.json();
-
-        document.getElementById("translatedBox").innerText = data.transcript || "(no transcript)";
-        qaData = data.questions || [];
-        renderQa(qaData);
-
-        setStatus(" Done");
-    } catch(err) { setStatus(" " + err.message); }
-    finally { isSending = false; }
-}
-
-function renderQa(questions) {
-    const list = document.getElementById("qaList");
-    list.innerHTML = "";
-    if (!questions || questions.length===0) {
-        list.innerHTML = '<span class="empty-note">No questions detected in this transcript.</span>';
-        return;
-    }
-
-    questions.forEach((item, idx)=>{
-        const card = document.createElement("div"); card.className="qa-card";
-
-        const q = document.createElement("input"); q.className="qa-q"; q.value=item.question||""; q.style.width="100%";
-        q.oninput = e=>qaData[idx].question = e.target.value;
-
-        const a = document.createElement("input"); a.className="qa-a"; a.value=item.answer||""; a.style.width="100%";
-        a.oninput = e=>qaData[idx].answer = e.target.value;
-
-        card.appendChild(q);
-        card.appendChild(a);
-        list.appendChild(card);
-    });
-}
-
-// async function reviewQa() {
-//     if (!allFinalText) return setStatus("No transcript to review.");
-//     try {
-//         const res = await fetch("http://localhost:80/api/review-transcript", {
-//             method:"POST",
-//             headers:{"Content-Type":"application/json"},
-//             body:JSON.stringify({ transcript: allFinalText })
-//         });
-//         if (!res.ok) throw new Error("Server error " + res.status);
-//         qaData = await res.json();
-//         renderQa(qaData);
-//         setStatus("Q&A ready for review ");
-//     } catch(err) { setStatus(" " + err.message); }
-// }
+// ─── Review Q&A (calls backend, updates cards with backend result) ────────────
 async function reviewQa() {
-    if (!allFinalText) return setStatus("No transcript to review.");
-    try {
-        const res = await fetch("http://localhost:80/api/review-transcript", {
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({ transcript: allFinalText })
-        });
-        if (!res.ok) throw new Error("Server error " + res.status);
+  if (!allFinalText) return setStatus("No transcript to review.");
+  setStatus("Processing...", true, true);
+  try {
+    const res = await fetch("http://localhost:80/api/review-transcript", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcript: allFinalText })
+    });
+    if (!res.ok) throw new Error("Server error " + res.status);
+    const response = await res.json();
+    const backendQa = response.questions || [];
 
-        const response = await res.json();     // response is the full object
-        qaData = response.questions || [];      // extract the array of questions
-        renderQa(qaData);                       // render correctly
-        setStatus("Q&A ready for review ");
-    } catch(err) { 
-        setStatus(" " + err.message); 
-    }
+    // Merge backend answers into qaData (match by question text, no duplicates)
+    backendQa.forEach(bq => {
+      const idx = qaData.findIndex(q => q.question === bq.question);
+      if (idx >= 0) {
+        qaData[idx].answer = bq.answer || qaData[idx].answer;
+        // Update card live
+        const ansInput = document.getElementById(`qa-answer-${idx}`);
+        const card = document.getElementById(`qa-card-${idx}`);
+        if (ansInput) { ansInput.value = qaData[idx].answer; ansInput.classList.remove("pending"); }
+        if (card && qaData[idx].answer) card.classList.add("answered");
+      }
+    });
+
+    setStatus("✅ Q&A ready for review");
+  } catch(err) {
+    setStatus("❌ " + err.message);
+  }
 }
 
-function loadDummyQa() {
-    qaData = [
-        { question: "What is your project?", answer: "Live transcription system." },
-        { question: "Which API are you using?", answer: "ElevenLabs API." }
-    ];
-
-    renderQa();
-    setStatus("Dummy Q&A loaded ");
-}
-
+// ─── Save Q&A ────────────────────────────────────────────────────────────────
 async function saveQa() {
-    if (!qaData || qaData.length===0) return setStatus("Nothing to save.");
-    try {
-        const res = await fetch("http://localhost:80/api/save-qa", {
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify(qaData)
-        });
-        if (!res.ok) throw new Error("Server error " + res.status);
-        setStatus(" Saved successfully!");
-    } catch(err) { setStatus(" " + err.message); }
+  if (!qaData || qaData.length === 0) return setStatus("Nothing to save.");
+  setStatus("Saving...", true, true);
+  try {
+    const payload = qaData.map(item => ({
+      id: item.id || null,
+      question: item.question || "",
+      answer: item.answer || "",
+      createdAt: item.createdAt || null
+    }));
+
+    const res = await fetch("http://localhost:80/api/save-qa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("Server error " + res.status);
+
+    const saved = await res.json();
+    // Sync IDs back into qaData and re-render badges
+    saved.forEach((s, idx) => { if (qaData[idx]) qaData[idx] = { ...qaData[idx], id: s.id, createdAt: s.createdAt }; });
+    initQaCards();
+
+    document.getElementById("jsonPreview").textContent = JSON.stringify(saved, null, 2);
+    document.getElementById("jsonResponseBox").style.display = "block";
+    setStatus("✅ Saved successfully!");
+  } catch(err) {
+    setStatus("❌ " + err.message);
+  }
 }
 
-function downloadTranscript() {
-    if (!allFinalText || qaData.length === 0) {
-        setStatus("❌ No transcript/Q&A to download.");
-        return;
-    }
-
-    // Prepare the JSON object
-    const exportData = {
-        meetingInfo: {
-            language: "English",
-            code: "en",
-            autoDetect: true,
-            date: new Date().toISOString()
-        },
-        questions: qaData,          // your question & answer array
-        transcript: allFinalText,   // full transcript text
-        languages: [],
-        timestamp: new Date().toISOString(),
-        message: "Success"
-    };
-
-    // Convert to JSON string
-    const jsonStr = JSON.stringify(exportData, null, 2);
-
-    // Create a blob and download link
-    const blob = new Blob([jsonStr], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "transcript_output.json";  // filename
-    a.click();
-
-    URL.revokeObjectURL(url); // clean up
-
-    setStatus(" Transcript downloaded!");
+function copyJson() {
+  const text = document.getElementById("jsonPreview").textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector(".json-copy-btn");
+    btn.textContent = "✅ Copied!";
+    setTimeout(() => btn.textContent = "📋 Copy JSON", 2000);
+  });
 }
 
 function setStatus(msg, active=false, spinner=false) {
-    const el = document.getElementById("statusBadge");
-    el.style.background = active ? "#e8eaf6" : "#f1f8e9";
-    el.style.color       = active ? "#3949ab" : "#33691e";
-    el.innerHTML = msg + (spinner?"<span class='spinner'></span>":"");
+  const el = document.getElementById("statusBadge");
+  el.style.background = active ? "#e8eaf6" : "#f1f8e9";
+  el.style.color       = active ? "#3949ab" : "#33691e";
+  el.innerHTML = msg + (spinner ? "<span class='spinner'></span>" : "");
 }
+
+// ─── Init on page load ────────────────────────────────────────────────────────
+initQaCards();
 </script>
 </body>
 </html>
